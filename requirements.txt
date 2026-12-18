@@ -1,0 +1,8 @@
+# Exact versions, so today's build and next month's build are the same.
+fastapi==0.168.1            # web framework
+uvicorn==0.58.0             # the server that runs FastAPI
+python-multipart==0.0.34    # lets FastAPI accept file uploads
+openvino==2026.5.1          # inference runtime
+numpy==2.5.5                # arrays passed to and from OpenVINO
+pillow==13.0.0              # image decoding and resizing
+prometheus-client==0.27.0   # /metrics

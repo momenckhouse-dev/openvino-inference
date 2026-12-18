@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenVINO Inference Service</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#eef1f4, #12171c);
+    --panel: light-dark(#ffffff, #1b2229);
+    --ink: light-dark(#18222c, #e6ebf0);
+    --muted: light-dark(#566573, #9aa8b5);
+    --line: light-dark(#c9d2da, #35414c);
+    --accent: light-dark(#0b62a8, #62b0ee);
+    --bad: light-dark(#b3261e, #ff8a80);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 2rem 1rem; background: var(--bg); color: var(--ink);
+    font: 16px/1.5 system-ui, sans-serif;
+  }
+  main { max-width: 56rem; margin: 0 auto; }
+  header { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; justify-content: space-between; align-items: baseline; }
+  h1 { font-size: 1.35rem; margin: 0; }
+  #health { color: var(--muted); }
+  #health.bad, #message.bad { color: var(--bad); }
+
+  .panels { display: grid; grid-template-columns: 1fr 1fr; margin-top: 1.25rem;
+            background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  @media (max-width: 42rem) { .panels { grid-template-columns: 1fr; } }
+
+  /* The whole left panel is the label of a hidden file input: click or drop. */
+  #drop { display: grid; place-items: center; min-height: 22rem; padding: 1rem; text-align: center;
+          cursor: pointer; border: 2px dashed var(--line); border-radius: 8px; margin: .75rem; }
+  #drop:hover, #drop.over, #drop:focus-within { border-color: var(--accent); }
+  #drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  #drop img { max-width: 100%; max-height: 20rem; border-radius: 4px; }
+  #drop strong { color: var(--accent); }
+
+  #result { padding: 1.5rem; display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+  #label { font-size: 2rem; line-height: 1.15; font-weight: 650; overflow-wrap: anywhere; margin: 0 0 1rem; }
+  meter { width: 100%; height: 1rem; }
+  dl { display: grid; grid-template-columns: 1fr auto; gap: .4rem 1rem; margin: 1rem 0 0; }
+  dt { color: var(--muted); }
+  dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; }
+  #message { margin: 0; color: var(--muted); }
+  #answer + #message:not(:empty) { margin-top: 1rem; }
+  nav { margin-top: 1rem; display: flex; gap: 1.25rem; }
+  a { color: var(--accent); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>OpenVINO Inference Service</h1>
+    <span id="health">Checking service…</span>
+  </header>
+
+  <div class="panels">
+    <label id="drop">
+      <input type="file" id="file" accept="image/*">
+      <span id="hint"><strong>Choose a photo</strong><br>or drop one here</span>
+      <img id="preview" alt="Your photo" hidden>
+    </label>
+
+    <section id="result" aria-live="polite">
+      <div id="answer" hidden>
+        <p id="label"></p>
+        <meter id="bar" min="0" max="1" aria-label="Confidence"></meter>
+        <dl>
+          <dt>Confidence</dt><dd id="confidence"></dd>
+          <dt>OpenVINO inference</dt><dd id="inference"></dd>
+          <dt>Full round trip</dt><dd id="roundtrip"></dd>
+        </dl>
+      </div>
+      <p id="message">The prediction will appear here.</p>
+    </section>
+  </div>
+
+  <nav><a href="/docs">API docs</a><a href="/metrics">Metrics</a><a href="/health">Health</a></nav>
+</main>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+
+  // Show a status line, optionally as an error.
+  function say(text, bad = false) {
+    $("message").textContent = text;
+    $("message").classList.toggle("bad", bad);
+  }
+
+  async function checkHealth() {
+    let ready = false, text = "Service unreachable";
+    try {
+      const body = await (await fetch("/health")).json();
+      ready = body.model_ready;
+      text = ready ? `Model ready on ${body.device}` : "Model not loaded";
+    } catch { /* keep "unreachable" */ }
+    $("health").textContent = text;
+    $("health").classList.toggle("bad", !ready);
+  }
+
+  let latest = 0; // so a slow old answer can't replace a newer one
+
+  async function classify(file) {
+    if (!file) return;
+    const id = ++latest;
+
+    URL.revokeObjectURL($("preview").src);
+    $("preview").src = URL.createObjectURL(file);
+    $("preview").hidden = false;
+    $("hint").hidden = true;
+    $("answer").hidden = true;
+    say("Classifying…");
+
+    // The same request as: curl -F "file=@photo.jpg" localhost:8000/predict
+    const form = new FormData();
+    form.append("file", file);
+    const start = performance.now();
+    try {
+      const response = await fetch("/predict", { method: "POST", body: form });
+      const body = await response.json();
+      const elapsed = performance.now() - start;
+      if (id !== latest) return;
+
+      if (!response.ok) {
+        const reason = typeof body.detail === "string" ? body.detail : "Request rejected";
+        say(`${reason} (HTTP ${response.status})`, true);
+        return;
+      }
+      $("label").textContent = body.label;
+      $("bar").value = body.confidence;
+      $("confidence").textContent = `${(body.confidence * 100).toFixed(1)}%`;
+      $("inference").textContent = `${body.inference_ms} ms`;
+      $("roundtrip").textContent = `${elapsed.toFixed(0)} ms`;
+      $("answer").hidden = false;
+      say(body.confidence < 0.4 ? "Low confidence: treat this as a guess." : "");
+    } catch {
+      if (id === latest) say("Could not reach the service. Is it still running?", true);
+    }
+  }
+
+  // If the browser can't display the file, hide the broken-image icon.
+  $("preview").onerror = () => { $("preview").hidden = true; $("hint").hidden = false; };
+
+  // Clearing the value lets the user pick the same file twice in a row.
+  $("file").onchange = (e) => { classify(e.target.files[0]); e.target.value = ""; };
+
+  // Without preventDefault the browser would open the dropped photo itself.
+  for (const type of ["dragover", "dragleave", "drop"]) {
+    document.addEventListener(type, (e) => {
+      e.preventDefault();
+      $("drop").classList.toggle("over", type === "dragover");
+      if (type === "drop") classify(e.dataTransfer.files[0]);
+    });
+  }
+
+  checkHealth();
+  setInterval(checkHealth, 15000);
+</script>
+</body>
+</html>
