@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Build the image
+        run: docker build -t openvino-inference .
+
+      - name: Start the container
+        run: docker run -d --name inference -p 8000:8000 openvino-inference
+
+      - name: Run the smoke test
+        run: bash scripts/smoke_test.sh
+
+      - name: Show the app logs
+        if: always()
+        run: docker logs inference
