@@ -5,6 +5,15 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  AWS_REGION: eu-central-1
+  AWS_ROLE_ARN: arn:aws:iam::071975552383:role/github-actions-ecr-push
+  ECR_REPOSITORY: 071975552383.dkr.ecr.eu-central-1.amazonaws.com/openvino-inference
+
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
@@ -25,3 +34,20 @@ jobs:
       - name: Show the app logs
         if: always()
         run: docker logs inference
+
+      - name: Log in to AWS
+        if: github.event_name == 'push'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Log in to ECR
+        if: github.event_name == 'push'
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Push the image to ECR
+        if: github.event_name == 'push'
+        run: |
+          docker tag openvino-inference "$ECR_REPOSITORY:${{ github.sha }}"
+          docker push "$ECR_REPOSITORY:${{ github.sha }}"
