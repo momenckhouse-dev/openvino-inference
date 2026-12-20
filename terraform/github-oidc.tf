@@ -41,6 +41,8 @@ resource "aws_iam_role_policy" "ecr_push" {
         Effect = "Allow"
         Action = [
           "ecr:BatchCheckLayerAvailability",
+          "ecr:BatchGetImage",
+          "ecr:BatchGetImage",
           "ecr:InitiateLayerUpload",
           "ecr:UploadLayerPart",
           "ecr:CompleteLayerUpload",
@@ -50,4 +52,4 @@ resource "aws_iam_role_policy" "ecr_push" {
       }
     ]
   })
-}  
+}
