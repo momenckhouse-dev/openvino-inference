@@ -35,6 +35,15 @@ jobs:
         if: always()
         run: docker logs inference
 
+      - name: Scan the image for vulnerabilities
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy:0.77.0 image \
+            --severity HIGH,CRITICAL \
+            --ignore-unfixed \
+            --exit-code 1 \
+            openvino-inference
+
       - name: Log in to AWS
         if: github.event_name == 'push'
         uses: aws-actions/configure-aws-credentials@v4
