@@ -10,8 +10,8 @@ RUN python scripts/download_model.py
 
 COPY app/ app/
 
-RUN useradd --system --no-create-home appuser
-USER appuser
+RUN useradd --system --no-create-home --uid 10001 appuser
+USER 10001
 
 EXPOSE 8000
 
